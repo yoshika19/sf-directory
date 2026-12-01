@@ -201,6 +201,8 @@ for (const fid of FORUMS) {
   }
 }
 
+threads.sort((a, b) => Number(b.tid) - Number(a.tid));
+
 fs.mkdirSync('docs', { recursive: true });
 fs.writeFileSync(
   'docs/open-threads.json',
