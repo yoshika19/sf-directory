@@ -41,7 +41,8 @@ async function login() {
   const body = new URLSearchParams({
     UserName: USER,
     PassWord: PASS,
-    CookieDate: '1'
+    CookieDate: '1',
+    Privacy: '1'
   });
   const r = await fetch(BASE + '/index.php?act=Login&CODE=01', {
     method: 'POST',
