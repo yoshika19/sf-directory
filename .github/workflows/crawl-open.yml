@@ -1,0 +1,34 @@
+name: crawl-open-threads
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: crawl-open-threads
+  cancel-in-progress: false
+
+jobs:
+  crawl-open:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install
+      - run: node open-threads.mjs
+        env:
+          JCINK_USER: ${{ secrets.JCINK_USER }}
+          JCINK_PASS: ${{ secrets.JCINK_PASS }}
+          JCINK_COOKIE: ${{ secrets.JCINK_COOKIE }}
+
+      - name: Commit hasil
+        run: |
+          git config user.name "directory-bot"
+          git config user.email "directory-bot@users.noreply.github.com"
+          git add docs/open-threads.json
+          git diff --staged --quiet || (git commit -m "update open threads" && git push)
