@@ -203,13 +203,18 @@ for (const fid of FORUMS) {
 
 threads.sort((a, b) => Number(b.tid) - Number(a.tid));
 
+const LABELS = { open: 'Latest Open', open1: 'Latest Open for 1' };
+threads.forEach(t => { t.label = LABELS[t.tag] || t.tag; });
+
 fs.mkdirSync('docs', { recursive: true });
 fs.writeFileSync(
   'docs/open-threads.json',
   JSON.stringify({
     updatedAt: Date.now(),
     count: threads.length,
-    threads
+    threads,
+    open: threads.filter(t => t.tag === 'open'),
+    open1: threads.filter(t => t.tag === 'open1')
   })
 );
 
