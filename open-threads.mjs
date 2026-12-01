@@ -139,6 +139,8 @@ function parseTopicRows(doc, fid, seen) {
     const repliesMatch = statsEl ? statsEl.textContent.match(/(\d[\d,]*)/) : null;
     const replies = repliesMatch ? parseInt(repliesMatch[1].replace(/,/g, ''), 10) : 0;
 
+    if (tag === 'open1' && replies > 0) return;
+
     const infoEl = row.querySelector('.topic-info');
     let starter = '';
     let lastPoster = '';
