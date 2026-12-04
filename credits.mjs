@@ -53,6 +53,16 @@ function extractProjectMeta(doc, entry) {
   const metas = [...wrap.querySelectorAll('pj-m')].map(m => clean(m.textContent)).filter(Boolean);
   entry.format = metas[0] || '';
 
+  entry.isFranchise = metas.some(m => /^franchise/i.test(m)) ||
+    !!wrap.querySelector('details.pj-inst') ||
+    /\bfranchise\b/i.test(entry.title || '') ||
+    /\bfranchise\b/i.test(entry.desc || '');
+  entry.isOriginal = metas.some(m => /original\s*work/i.test(m)) ||
+    /\boriginal\s*work\b/i.test(entry.desc || '');
+  entry.genres = [...wrap.querySelectorAll('pj-tag')]
+    .map(t => clean(t.textContent))
+    .filter(Boolean);
+
   const headEl = wrap.querySelector('pj-head');
   const yrCandidates = [];
   if (headEl) yrCandidates.push(clean(headEl.textContent));
@@ -253,7 +263,8 @@ export function buildTopicCredits(doc, info) {
   }
   const entry = {
     tid: String(info.tid), title: rawTit, forum: info.forum || '', desc: rawDesc,
-    poster: '', overview: '', isMusic: false, format: '', prod: '', artist: '',
+    poster: '', overview: '', isMusic: false, isFranchise: false, isOriginal: false, genres: [],
+    format: '', prod: '', artist: '',
     year: yrR ? parseInt(yrR.start, 10) : parseYearFromText(rawTit),
     yearRange: yrR
   };
@@ -280,6 +291,7 @@ export function addToIndex(index, built) {
   const p = built.project;
   index.projects[p.tid] = {
     title: p.title, forum: p.forum, desc: p.desc, poster: p.poster, overview: p.overview, isMusic: p.isMusic,
+    isFranchise: !!p.isFranchise, isOriginal: !!p.isOriginal, genres: p.genres || [],
     format: p.format, prod: p.prod, artist: p.artist, year: p.year, yearRange: p.yearRange
   };
   keys.forEach(k => { (index.byName[k] = index.byName[k] || []).push(built.refs[k]); });
