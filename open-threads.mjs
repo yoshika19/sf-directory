@@ -110,7 +110,7 @@ function extractTagAndTitle(anchor) {
   return { tag: detectedTag, title, isClosed };
 }
 
-function parseTopicRows(doc, fid, seen) {
+function parseTopicRows(doc, fid, seen, openStarters) {
   const found = [];
   let totalTopicsOnPage = 0;
   const rows = doc.querySelectorAll('.topic-row');
@@ -127,19 +127,7 @@ function parseTopicRows(doc, fid, seen) {
     seen[tid] = 1;
     totalTopicsOnPage++;
 
-    if (row.querySelector('.tt-locked, .fa-lock, ion-icon[name*="lock"]')) return;
-
     const { tag, title, isClosed } = extractTagAndTitle(anchor);
-    if (!tag || isClosed || !title) return;
-
-    const descEl = row.querySelector('.topic-tit div, .topic-desc, .desc');
-    const desc = descEl ? trim(descEl.textContent).replace(/^[\s|·-]+/, '') : '';
-
-    const statsEl = row.querySelector('.topic-stats');
-    const repliesMatch = statsEl ? statsEl.textContent.match(/(\d[\d,]*)/) : null;
-    const replies = repliesMatch ? parseInt(repliesMatch[1].replace(/,/g, ''), 10) : 0;
-
-    if (tag === 'open1' && replies > 0) return;
 
     const infoEl = row.querySelector('.topic-info');
     let starter = '';
@@ -154,6 +142,24 @@ function parseTopicRows(doc, fid, seen) {
       const dateLine = infoLines.find(l => /\b(today|yesterday|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|\d{4})\b/i.test(l));
       if (dateLine) lastDate = dateLine.replace(/^last post\s*:?\s*/i, '');
     }
+
+    if (tag === 'open' && starter && openStarters) {
+      const sk = starter.toLowerCase();
+      if (!openStarters[sk]) openStarters[sk] = [];
+      if (!openStarters[sk].includes(tid)) openStarters[sk].push(tid);
+    }
+
+    if (row.querySelector('.tt-locked, .fa-lock, ion-icon[name*="lock"]')) return;
+    if (!tag || isClosed || !title) return;
+
+    const descEl = row.querySelector('.topic-tit div, .topic-desc, .desc');
+    const desc = descEl ? trim(descEl.textContent).replace(/^[\s|·-]+/, '') : '';
+
+    const statsEl = row.querySelector('.topic-stats');
+    const repliesMatch = statsEl ? statsEl.textContent.match(/(\d[\d,]*)/) : null;
+    const replies = repliesMatch ? parseInt(repliesMatch[1].replace(/,/g, ''), 10) : 0;
+
+    if (tag === 'open1' && replies > 0) return;
 
     found.push({
       tid,
@@ -179,6 +185,20 @@ if (!cookie) {
   process.exit(1);
 }
 
+const openStarters = {};
+if (fs.existsSync('docs/open-threads.json')) {
+  try {
+    const prev = JSON.parse(fs.readFileSync('docs/open-threads.json', 'utf-8'));
+    if (prev && prev.openStarters && typeof prev.openStarters === 'object') {
+      for (const [k, list] of Object.entries(prev.openStarters)) {
+        const nk = trim(k).toLowerCase();
+        if (!nk || !Array.isArray(list)) continue;
+        openStarters[nk] = Array.from(new Set(list.map(String)));
+      }
+    }
+  } catch (e) {}
+}
+
 const threads = [];
 const seen = {};
 let failed = 0;
@@ -194,7 +214,7 @@ for (const fid of FORUMS) {
       break;
     }
     const doc = new DOMParser().parseFromString(html, 'text/html');
-    const { found, totalTopicsOnPage } = parseTopicRows(doc, fid, seen);
+    const { found, totalTopicsOnPage } = parseTopicRows(doc, fid, seen, openStarters);
     threads.push(...found);
     if (totalTopicsOnPage < 15) break;
     await sleep(DELAY_MS);
@@ -214,7 +234,8 @@ fs.writeFileSync(
     count: threads.length,
     threads,
     open: threads.filter(t => t.tag === 'open'),
-    open1: threads.filter(t => t.tag === 'open1')
+    open1: threads.filter(t => t.tag === 'open1'),
+    openStarters
   })
 );
 
