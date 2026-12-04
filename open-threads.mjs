@@ -7,6 +7,7 @@ const PASS = process.env.JCINK_PASS || '';
 const FALLBACK_COOKIE = process.env.JCINK_COOKIE || '';
 const MAX_PAGES = 10;
 const DELAY_MS = 350;
+const SWOON_FORUM_ID = '38';
 
 const FORUM_NAMES = {
   '17': 'Instant Messaging',
@@ -179,6 +180,69 @@ function parseTopicRows(doc, fid, seen, openStarters) {
   return { found, totalTopicsOnPage };
 }
 
+function isSwoonAnchor(anchor) {
+  if (!anchor) return false;
+  const clone = anchor.cloneNode(true);
+  let matched = false;
+  clone.querySelectorAll('.tag').forEach(tg => {
+    if (trim(tg.textContent).toLowerCase() === 'swoon') matched = true;
+    tg.remove();
+  });
+  if (matched) return true;
+  return /\[swoon\]/i.test(trim(clone.textContent));
+}
+
+function parseSwoonTopics(doc, seenSwoon) {
+  const topics = [];
+  let totalTopicsOnPage = 0;
+  const rows = doc.querySelectorAll('.topic-row');
+
+  rows.forEach(row => {
+    if (row.querySelector('.topic-announce')) return;
+    const anchor = row.querySelector('.topic-tit a[href*="showtopic="]');
+    if (!anchor) return;
+    const href = anchor.getAttribute('href') || '';
+    const m = href.match(/[?&](?:showtopic|t)=(\d+)/i);
+    if (!m) return;
+    const tid = m[1];
+    if (seenSwoon[tid]) return;
+    seenSwoon[tid] = 1;
+    totalTopicsOnPage++;
+
+    if (!isSwoonAnchor(anchor)) return;
+
+    const statsEl = row.querySelector('.topic-stats');
+    const repliesMatch = statsEl ? statsEl.textContent.match(/(\d[\d,]*)/) : null;
+    const replies = repliesMatch ? parseInt(repliesMatch[1].replace(/,/g, ''), 10) : 0;
+
+    const infoEl = row.querySelector('.topic-info');
+    let starter = '';
+    if (infoEl) {
+      const firstLink = infoEl.querySelector('a[href*="showuser="]');
+      if (firstLink) starter = trim(firstLink.textContent);
+    }
+
+    topics.push({ tid, replies, starter });
+  });
+
+  return { topics, totalTopicsOnPage };
+}
+
+function parseWhoPosted(doc) {
+  const names = [];
+  const seenName = {};
+  doc.querySelectorAll('table a[href*="showuser="]').forEach(a => {
+    const name = trim(a.textContent);
+    const key = name.toLowerCase();
+    if (key && !seenName[key]) {
+      seenName[key] = 1;
+      names.push(key);
+    }
+  });
+  return names;
+}
+
+
 const cookie = await login();
 if (!cookie) {
   console.error('Tidak ada session cookie. Cek JCINK_USER/JCINK_PASS atau JCINK_COOKIE.');
@@ -186,6 +250,8 @@ if (!cookie) {
 }
 
 const openStarters = {};
+const swoonParticipants = {};
+const swoonTopicReplies = {};
 if (fs.existsSync('docs/open-threads.json')) {
   try {
     const prev = JSON.parse(fs.readFileSync('docs/open-threads.json', 'utf-8'));
@@ -194,6 +260,18 @@ if (fs.existsSync('docs/open-threads.json')) {
         const nk = trim(k).toLowerCase();
         if (!nk || !Array.isArray(list)) continue;
         openStarters[nk] = Array.from(new Set(list.map(String)));
+      }
+    }
+    if (prev && prev.swoonParticipants && typeof prev.swoonParticipants === 'object') {
+      for (const [k, list] of Object.entries(prev.swoonParticipants)) {
+        const nk = trim(k).toLowerCase();
+        if (!nk || !Array.isArray(list)) continue;
+        swoonParticipants[nk] = Array.from(new Set(list.map(String)));
+      }
+    }
+    if (prev && prev.swoonTopicReplies && typeof prev.swoonTopicReplies === 'object') {
+      for (const [tid, cnt] of Object.entries(prev.swoonTopicReplies)) {
+        if (typeof cnt === 'number') swoonTopicReplies[String(tid)] = cnt;
       }
     }
   } catch (e) {}
@@ -221,6 +299,48 @@ for (const fid of FORUMS) {
   }
 }
 
+
+const seenSwoon = {};
+const swoonTopics = [];
+for (let page = 0; page < MAX_PAGES; page++) {
+  let html;
+  try {
+    html = await getPage('/index.php?showforum=' + SWOON_FORUM_ID + '&st=' + page * 15, cookie);
+  } catch (e) {
+    console.error('gagal board SWOON ' + SWOON_FORUM_ID + ':', e.message);
+    failed++;
+    break;
+  }
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const { topics, totalTopicsOnPage } = parseSwoonTopics(doc, seenSwoon);
+  swoonTopics.push(...topics);
+  if (totalTopicsOnPage < 15) break;
+  await sleep(DELAY_MS);
+}
+
+let swoonWhoChecked = 0;
+for (const tp of swoonTopics) {
+  if (swoonTopicReplies[tp.tid] === tp.replies) continue;
+  let html;
+  try {
+    html = await getPage('/index.php?act=Stats&CODE=who&t=' + tp.tid, cookie);
+  } catch (e) {
+    console.error('gagal who posted SWOON topic ' + tp.tid + ':', e.message);
+    failed++;
+    continue;
+  }
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const posters = parseWhoPosted(doc);
+  if (!posters.length && tp.starter) posters.push(tp.starter.toLowerCase());
+  for (const pk of posters) {
+    if (!swoonParticipants[pk]) swoonParticipants[pk] = [];
+    if (!swoonParticipants[pk].includes(tp.tid)) swoonParticipants[pk].push(tp.tid);
+  }
+  swoonTopicReplies[tp.tid] = tp.replies;
+  swoonWhoChecked++;
+  await sleep(DELAY_MS);
+}
+
 threads.sort((a, b) => Number(b.tid) - Number(a.tid));
 
 const LABELS = { open: 'Latest Open', open1: 'Latest Open for 1' };
@@ -235,8 +355,10 @@ fs.writeFileSync(
     threads,
     open: threads.filter(t => t.tag === 'open'),
     open1: threads.filter(t => t.tag === 'open1'),
-    openStarters
+    openStarters,
+    swoonParticipants,
+    swoonTopicReplies
   })
 );
 
-console.log('Selesai: ' + threads.length + ' open threads, gagal: ' + failed);
+console.log('Selesai: ' + threads.length + ' open threads, ' + swoonTopics.length + ' SWOON chats (' + swoonWhoChecked + ' dicek), gagal: ' + failed);
