@@ -294,8 +294,8 @@ function collectRoles(doc) {
   const hasWrap = new Set(map.keys());
   doc.querySelectorAll('.postcolor').forEach(post => {
     if (post.querySelector('pj-wrap')) return;
-    const rowWrap = post.closest('.post-row, table');
-    const authorEl = rowWrap && rowWrap.querySelector('.normalname, .pr-name, .post-author');
+    const rowWrap = post.closest && post.closest('.postrow');
+    const authorEl = rowWrap && (rowWrap.querySelector('.pr-name a[href*="showuser="]') || rowWrap.querySelector('.pr-name'));
     const postrowName = authorEl ? clean(authorEl.textContent) : '';
     const clone = post.cloneNode(true);
     clone.querySelectorAll('blockquote, .quote, .quotetop, .quotemain, script, style').forEach(q => q.remove());
