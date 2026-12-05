@@ -4,6 +4,37 @@ const clean = t => trim(String(t || '').replace(/no information/gi, '').replace(
 export const normName = s =>
   clean(String(s || '').replace(/@\[([^\]]+)\]/g, '$1').replace(/^@/, '')).toLowerCase();
 
+const cleanKey = str =>
+  String(str || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[’‘`]/g, "'")
+    .replace(/[^a-z0-9'\s]/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+
+function levenshtein(a, b) {
+  const m = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+  for (let j = 1; j <= b.length; j++) m[0][j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      m[i][j] = a[i - 1] === b[j - 1]
+        ? m[i - 1][j - 1]
+        : 1 + Math.min(m[i - 1][j], m[i][j - 1], m[i - 1][j - 1]);
+    }
+  }
+  return m[a.length][b.length];
+}
+
+function isSamePerson(a, b) {
+  const ka = cleanKey(a), kb = cleanKey(b);
+  if (!ka || !kb) return false;
+  if (ka === kb) return true;
+  const maxTypo = Math.max(ka.length, kb.length) >= 8 ? 2 : 1;
+  return levenshtein(ka, kb) <= maxTypo;
+}
+
 export function parseYearFromText(txt) {
   const s = String(txt || '');
   const m = s.match(/\((\d{4})(?:\s*[\-–—\/]\s*(?:\d{2,4}|present|ongoing))?\)\s*$/i);
@@ -40,6 +71,53 @@ export function whoKeys(whoText) {
     const tk = clean(tok.replace(/^@+/, '').replace(/\s*\([^)]*\)\s*/g, ' '));
     if (tk && !out.includes(tk)) out.push(tk);
   });
+  return out;
+}
+
+export function parseWhoEntries(whoText, postrowName = '') {
+  const raw = String(whoText || '').trim();
+  if (!raw) return [];
+  const out = [];
+  const seen = new Set();
+
+  raw.split(/\s*(?:,|&|\/|\+|;|\band\b)\s*/i).forEach(rawTok => {
+    const hasExplicitTag = /@\[[^\]]+\]|^@/.test(rawTok.trim());
+    const s = clean(rawTok.replace(/@\[([^\]]+)\]/g, '$1').replace(/^@/, ''));
+    if (!s) return;
+
+    let base = s;
+    let creditedAs = '';
+
+    const mAs = s.match(/^(.+?)\s*\(\s*(?:credited\s+as|as)\s+([^)]+)\)\s*$/i);
+    const mNow = s.match(/^(.+?)\s*\(\s*now\s+([^)]+)\)\s*$/i);
+
+    if (mAs) {
+      base = clean(mAs[1]);
+      creditedAs = clean(mAs[2]);
+    } else if (mNow) {
+      creditedAs = clean(mNow[1]);
+      base = clean(mNow[2]);
+    } else {
+      base = clean(s.replace(/\s*\([^)]*\)\s*/g, ' '));
+    }
+
+    let finalKey = normName(base);
+
+    if (postrowName) {
+      if (!base || isSamePerson(base, postrowName)) {
+        finalKey = normName(postrowName);
+      } else if (!hasExplicitTag && !mAs && !mNow) {
+        finalKey = normName(postrowName);
+        creditedAs = base;
+      }
+    }
+
+    if (finalKey && !seen.has(finalKey)) {
+      seen.add(finalKey);
+      out.push({ key: finalKey, creditedAs });
+    }
+  });
+
   return out;
 }
 
@@ -161,7 +239,9 @@ function collectRoles(doc) {
         fmt: instInfo ? instInfo.fmt : '',
         yr: instInfo ? instInfo.yr : ''
       };
-      whoKeys(whoTxt).forEach(k => add(k, item));
+      parseWhoEntries(whoTxt).forEach(({ key, creditedAs }) => {
+        add(key, creditedAs ? Object.assign({}, item, { creditedAs }) : item);
+      });
     }
 
     let curSec = '', curSecRaw = '', curSub = '';
@@ -214,6 +294,9 @@ function collectRoles(doc) {
   const hasWrap = new Set(map.keys());
   doc.querySelectorAll('.postcolor').forEach(post => {
     if (post.querySelector('pj-wrap')) return;
+    const rowWrap = post.closest('.post-row, table');
+    const authorEl = rowWrap && rowWrap.querySelector('.normalname, .pr-name, .post-author');
+    const postrowName = authorEl ? clean(authorEl.textContent) : '';
     const clone = post.cloneNode(true);
     clone.querySelectorAll('blockquote, .quote, .quotetop, .quotemain, script, style').forEach(q => q.remove());
     const tmp = doc.createElement('div');
@@ -230,7 +313,9 @@ function collectRoles(doc) {
       if (!roleTxt) return;
       const ct = blk.match(/^\s*category\s*:\s*(.+)$/im);
       const item = { cat: (ct ? clean(ct[1]) : '') || 'Credit', role: roleTxt, inst: '', fmt: '', yr: '' };
-      whoKeys(nm[1]).forEach(k => { if (!hasWrap.has(k)) add(k, item); });
+      parseWhoEntries(nm[1], postrowName).forEach(({ key, creditedAs }) => {
+        if (!hasWrap.has(key)) add(key, creditedAs ? Object.assign({}, item, { creditedAs }) : item);
+      });
     });
   });
 
