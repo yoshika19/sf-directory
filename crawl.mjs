@@ -8,7 +8,7 @@ const FORUMS = ['36', '39'];
 const FORUM_NAMES = { '36': 'Project Directory', '39': 'Belmont-Lawrence Production' };
 const MAX_PAGES = 30;
 const DELAY_MS = 400;
-const FIRST_POST_ONLY = true; // true = hanya post pertama tiap topik yang dibaca; reply/post ke-2 dst diabaikan
+const FIRST_POST_ONLY = true;
 
 globalThis.location = { host: 'sunsetboulevard.jcink.net' };
 globalThis.DOMParser = new JSDOM('').window.DOMParser;
@@ -498,9 +498,12 @@ function collectTopics(doc, fid, topics, seen) {
 }
 
 let noPostrow = 0;
-function keepFirstPost(doc) {
-  const posts = [...doc.querySelectorAll('.postrow')]
+function topPosts(doc) {
+  return [...doc.querySelectorAll('.postrow')]
     .filter(p => !(p.parentElement && p.parentElement.closest('.postrow')));
+}
+function keepFirstPost(doc) {
+  const posts = topPosts(doc);
   if (!posts.length) { noPostrow++; return; }
   posts.slice(1).forEach(p => p.remove());
 }
@@ -514,10 +517,10 @@ for (const fid of FORUMS) {
   for (let page = 0; page < MAX_PAGES; page++) {
     let html;
     try { html = await get('/index.php?showforum=' + fid + '&st=' + page * 15); }
-    catch (e) { console.error('listing gagal:', e.message); failed++; break; }
+    catch (e) { console.error('listing failed:', e.message); failed++; break; }
     const doc = new DOMParser().parseFromString(html, 'text/html');
     const added = collectTopics(doc, fid, topics, seen);
-    console.log('board ' + fid + ' halaman ' + (page + 1) + ': +' + added + ' topik');
+    console.log('board ' + fid + ' page ' + (page + 1) + ': +' + added + ' topics');
     if (!added) break;
     await sleep(DELAY_MS);
   }
@@ -529,20 +532,20 @@ for (const fid of FORUMS) {
       parseScreenDoc(doc, t).forEach(p => { p.forum = fid; screen.push(p); });
       try {
         addToIndex(credits, buildTopicCredits(doc, { tid: t.tid, title: t.title, desc: t.desc, forum: FORUM_NAMES[fid] || '' }));
-      } catch (e) { console.error('credits gagal:', t.url, e.message); failed++; }
-    } catch (e) { console.error('topik gagal:', t.url, e.message); failed++; }
+      } catch (e) { console.error('credits failed:', t.url, e.message); failed++; }
+    } catch (e) { console.error('topic failed:', t.url, e.message); failed++; }
     await sleep(DELAY_MS);
   }
 }
 
 if (!music.length && !screen.length) {
-  console.error('Hasil kosong (kemungkinan butuh login / cookie salah). File lama dibiarkan.');
+  console.error('Empty result (probably needs login / wrong cookie). Existing files left untouched.');
   process.exit(1);
 }
 
 fs.mkdirSync('docs', { recursive: true });
 fs.writeFileSync('docs/directory.json', JSON.stringify({ updatedAt: Date.now(), music, screen }));
 fs.writeFileSync('docs/credits.json', JSON.stringify({ updatedAt: Date.now(), projects: credits.projects, byName: credits.byName }));
-console.log('credits: ' + Object.keys(credits.byName).length + ' karakter, ' + Object.keys(credits.projects).length + ' proyek');
-if (FIRST_POST_ONLY && noPostrow) console.warn('peringatan: ' + noPostrow + ' topik tidak punya elemen .postrow, jadi semua post di halaman itu tetap ikut dibaca');
-console.log('Selesai: ' + screen.length + ' proyek screen, ' + music.length + ' rilis music, gagal: ' + failed);
+console.log('credits: ' + Object.keys(credits.byName).length + ' characters, ' + Object.keys(credits.projects).length + ' projects');
+if (FIRST_POST_ONLY && noPostrow) console.warn('warning: ' + noPostrow + ' topics have no .postrow element, so all posts on those pages were still read');
+console.log('Done: ' + screen.length + ' screen projects, ' + music.length + ' music releases, failed: ' + failed);
