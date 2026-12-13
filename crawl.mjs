@@ -8,6 +8,7 @@ const FORUMS = ['36', '39'];
 const FORUM_NAMES = { '36': 'Project Directory', '39': 'Belmont-Lawrence Production' };
 const MAX_PAGES = 30;
 const DELAY_MS = 400;
+const FIRST_POST_ONLY = true; // true = hanya post pertama tiap topik yang dibaca; reply/post ke-2 dst diabaikan
 
 globalThis.location = { host: 'sunsetboulevard.jcink.net' };
 globalThis.DOMParser = new JSDOM('').window.DOMParser;
@@ -496,6 +497,14 @@ function collectTopics(doc, fid, topics, seen) {
   return added;
 }
 
+let noPostrow = 0;
+function keepFirstPost(doc) {
+  const posts = [...doc.querySelectorAll('.postrow')]
+    .filter(p => !(p.parentElement && p.parentElement.closest('.postrow')));
+  if (!posts.length) { noPostrow++; return; }
+  posts.slice(1).forEach(p => p.remove());
+}
+
 const music = [], screen = [];
 const credits = createIndex();
 let failed = 0;
@@ -515,6 +524,7 @@ for (const fid of FORUMS) {
   for (const t of topics) {
     try {
       const doc = new DOMParser().parseFromString(await get(t.url), 'text/html');
+      if (FIRST_POST_ONLY) keepFirstPost(doc);
       parseMusicDoc(doc, t).forEach(p => { p.forum = fid; music.push(p); });
       parseScreenDoc(doc, t).forEach(p => { p.forum = fid; screen.push(p); });
       try {
@@ -534,4 +544,5 @@ fs.mkdirSync('docs', { recursive: true });
 fs.writeFileSync('docs/directory.json', JSON.stringify({ updatedAt: Date.now(), music, screen }));
 fs.writeFileSync('docs/credits.json', JSON.stringify({ updatedAt: Date.now(), projects: credits.projects, byName: credits.byName }));
 console.log('credits: ' + Object.keys(credits.byName).length + ' karakter, ' + Object.keys(credits.projects).length + ' proyek');
+if (FIRST_POST_ONLY && noPostrow) console.warn('peringatan: ' + noPostrow + ' topik tidak punya elemen .postrow, jadi semua post di halaman itu tetap ikut dibaca');
 console.log('Selesai: ' + screen.length + ' proyek screen, ' + music.length + ' rilis music, gagal: ' + failed);
