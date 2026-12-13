@@ -278,6 +278,7 @@ function parseMusicDoc(doc, item) {
       } else if (/^(artists|cast)/i.test(curSub)) {
         var rc = el.cloneNode(true);
         var wEl = rc.querySelector('pj-who');
+        if (wEl) [].forEach.call(wEl.querySelectorAll('.pj-npc'), function (n) { n.remove(); }); /* badge NPC jangan ikut jadi nama */
         var aEl = wEl ? wEl.querySelector('a') : null;
         var whoName = aEl ? trim(aEl.textContent) : (wEl ? cleanIrpName(wEl.textContent) : cleanIrpName(whoAttr));
         if (whoName && irpArtists.indexOf(whoName) < 0) irpArtists.push(whoName);
