@@ -183,6 +183,7 @@ function extractProjectMeta(doc, entry) {
       if (rNode.closest && rNode.closest('details.pj-inst')) return;
       const clone = rNode.cloneNode(true);
       const whoEl = clone.querySelector('pj-who');
+      if (whoEl) whoEl.querySelectorAll('.pj-npc').forEach(n => n.remove()); // badge NPC jangan ikut jadi nama
       let whoTxt = '';
       if (whoEl) { whoTxt = clean(whoEl.textContent); whoEl.remove(); }
       else whoTxt = clean(rNode.getAttribute('who') || '');
@@ -227,6 +228,7 @@ function collectRoles(doc) {
     function pullRow(rowEl, catLabel, instInfo) {
       const clone = rowEl.cloneNode(true);
       const whoEl = clone.querySelector('pj-who');
+      if (whoEl) whoEl.querySelectorAll('.pj-npc').forEach(n => n.remove()); // badge NPC jangan ikut jadi nama
       let whoTxt = '';
       if (whoEl) { whoTxt = clean(whoEl.textContent); whoEl.remove(); }
       else whoTxt = clean(rowEl.getAttribute('who') || '');
