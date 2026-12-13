@@ -33,4 +33,10 @@ jobs:
           git config user.name "directory-bot"
           git config user.email "directory-bot@users.noreply.github.com"
           git add docs/open-threads.json
-          git diff --staged --quiet || (git commit -m "update open threads" && git push)
+          git diff --staged --quiet && exit 0
+          git commit -m "update open threads"
+          for i in 1 2 3 4 5; do
+            git pull --rebase && git push && exit 0
+            sleep $((i * 5))
+          done
+          exit 1
