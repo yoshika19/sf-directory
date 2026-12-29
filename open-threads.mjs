@@ -29,7 +29,8 @@ const FORUM_NAMES = {
   '21': 'Past Timeline',
   '22': 'Alternate Universe',
   '23': 'Restricted Board',
-  '24': 'Restricted AU Board'
+  '24': 'Restricted AU Board',
+  '57': "BLG Founder's Day Gala"
 };
 
 const FORUMS = Object.keys(FORUM_NAMES);
