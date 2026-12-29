@@ -8,6 +8,7 @@ const FALLBACK_COOKIE = process.env.JCINK_COOKIE || '';
 const MAX_PAGES = 10;
 const DELAY_MS = 350;
 const SWOON_FORUM_ID = '38';
+const DEBUG_FORUM_ID = '57';
 
 const FORUM_NAMES = {
   '17': 'Instant Messaging',
@@ -151,15 +152,21 @@ function parseTopicRows(doc, fid, seen, openStarters) {
       if (!openStarters[sk].includes(tid)) openStarters[sk].push(tid);
     }
 
-    if (row.querySelector('.tt-locked, .fa-lock, ion-icon[name*="lock"]')) return;
+    const statsEl = row.querySelector('.topic-stats');
+    const repliesMatch = statsEl ? statsEl.textContent.match(/(\d[\d,]*)/) : null;
+    const replies = repliesMatch ? parseInt(repliesMatch[1].replace(/,/g, ''), 10) : 0;
+
+    const locked = !!row.querySelector('.tt-locked, .fa-lock, ion-icon[name*="lock"]');
+
+    if (fid === DEBUG_FORUM_ID) {
+      console.log('[' + fid + '] topik ' + tid, { tag, title, isClosed, locked, replies });
+    }
+
+    if (locked) return;
     if (!tag || isClosed || !title) return;
 
     const descEl = row.querySelector('.topic-tit div, .topic-desc, .desc');
     const desc = descEl ? trim(descEl.textContent).replace(/^[\s|·-]+/, '') : '';
-
-    const statsEl = row.querySelector('.topic-stats');
-    const repliesMatch = statsEl ? statsEl.textContent.match(/(\d[\d,]*)/) : null;
-    const replies = repliesMatch ? parseInt(repliesMatch[1].replace(/,/g, ''), 10) : 0;
 
     if (tag === 'open1' && replies > 0) return;
 
@@ -294,6 +301,11 @@ for (const fid of FORUMS) {
     }
     const doc = new DOMParser().parseFromString(html, 'text/html');
     const { found, totalTopicsOnPage } = parseTopicRows(doc, fid, seen, openStarters);
+    if (fid === DEBUG_FORUM_ID) {
+      console.log('[' + fid + '] halaman ' + (page + 1) + ' | title: ' + doc.title +
+        ' | rows: ' + doc.querySelectorAll('.topic-row').length +
+        ' | topik: ' + totalTopicsOnPage + ' | lolos: ' + found.length);
+    }
     threads.push(...found);
     if (totalTopicsOnPage < 15) break;
     await sleep(DELAY_MS);
