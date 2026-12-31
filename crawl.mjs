@@ -7,7 +7,7 @@ const COOKIE = process.env.JCINK_COOKIE || '';
 const FORUMS = ['36', '39'];
 const FORUM_NAMES = { '36': 'Project Directory', '39': 'Belmont-Lawrence Production' };
 const MAX_PAGES = 30;
-const DELAY_MS = 400;
+const DELAY_MS = 3000;
 const FIRST_POST_ONLY = true;
 
 globalThis.location = { host: 'sunsetboulevard.jcink.net' };
@@ -455,11 +455,17 @@ function parseScreenDoc(doc, item) {
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 async function get(path) {
-  const r = await fetch(BASE + path, {
-    headers: { cookie: COOKIE, 'user-agent': 'sf-directory-bot' }
-  });
-  if (!r.ok) throw new Error(path + ' -> HTTP ' + r.status);
-  return r.text();
+  const waits = [60, 120, 240]; // detik tunggu kalau kena 429
+  for (let i = 0; ; i++) {
+    const r = await fetch(BASE + path, {
+      headers: { cookie: COOKIE, 'user-agent': 'sf-directory-bot' }
+    });
+    if (r.ok) return r.text();
+    if (r.status !== 429 || i >= waits.length) throw new Error(path + ' -> HTTP ' + r.status);
+    const wait = Math.max(waits[i], Number(r.headers.get('retry-after')) || 0);
+    console.log('429, tunggu ' + wait + ' detik lalu coba lagi: ' + path);
+    await sleep(wait * 1000);
+  }
 }
 
 function collectTopics(doc, fid, topics, seen) {
